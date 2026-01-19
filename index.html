@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI时代 L&D 推进路线图生成器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Custom Config for Tailwind to match "Bank Blue" aesthetic -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f4f8',
+                            100: '#d9e2ec',
+                            200: '#bcccdc',
+                            300: '#9fb3c8',
+                            400: '#829ab1',
+                            500: '#627d98',
+                            600: '#486581',
+                            700: '#334e68',
+                            800: '#243b53',
+                            900: '#102a43',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Print Styles */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #printable-area, #printable-area * {
+                visibility: visible;
+            }
+            #printable-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 20px;
+                background: white;
+                color: black;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #888; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555; 
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Icons components (SVG)
+        const IconCheck = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>;
+        const IconArrowRight = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>;
+        const IconPrinter = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>;
+        const IconDownload = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
+        const IconAlert = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>;
+        const IconTarget = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>;
+
+        // ================= DATA & CONTENT =================
+
+        const DIMENSIONS = {
+            STRATEGY: { id: 'strategy', name: '战略定位', color: 'text-blue-600', bg: 'bg-blue-50' },
+            DATA: { id: 'data', name: '数据与知识', color: 'text-indigo-600', bg: 'bg-indigo-50' },
+            TECH: { id: 'tech', name: '技术应用', color: 'text-cyan-600', bg: 'bg-cyan-50' },
+            ORG: { id: 'org', name: '组织能力', color: 'text-teal-600', bg: 'bg-teal-50' }
+        };
+
+        const QUESTIONS = [
+            // --- Strategy ---
+            {
+                id: 1,
+                dim: 'strategy',
+                text: '当业务部门提出“AI技能不足”的培训需求时，L&D团队通常如何响应？',
+                options: [
+                    { val: 1, text: '采购外部通识课程（如《ChatGPT入门》），分发给全员学习。' },
+                    { val: 2, text: '引入几个热门AI工具，组织几场工作坊，教大家怎么用工具提效。' },
+                    { val: 3, text: '深入业务场景，与业务专家共创，将AI嵌入到具体工作流程中（如AI写代码、AI做客服）。' },
+                    { val: 4, text: '基于未来岗位画像，重新设计人才标准，驱动全组织的人岗匹配与技能流动。' }
+                ]
+            },
+            {
+                id: 2,
+                dim: 'strategy',
+                text: '你们目前的年度培训规划中，AI相关内容的定位是？',
+                options: [
+                    { val: 1, text: '作为一个独立的热点话题，属于“锦上添花”的选修课。' },
+                    { val: 2, text: '作为一个提效工具模块，旨在降低员工的重复劳动时间。' },
+                    { val: 3, text: '作为业务增长的引擎，直接关联业务KPI（如通过AI缩短交付周期）。' },
+                    { val: 4, text: '作为组织变革的核心驱动力，重塑了L&D的交付模式和企业的知识管理体系。' }
+                ]
+            },
+            {
+                id: 3,
+                dim: 'strategy',
+                text: '关于AI在培训中的治理（Governance）与风险控制，现状是？',
+                options: [
+                    { val: 1, text: '没有明确规定，员工私下使用，存在数据泄露隐患。' },
+                    { val: 2, text: 'IT部门一刀切禁止，或者仅允许使用受限的内部镜像站。' },
+                    { val: 3, text: '有红绿灯政策（明确哪些场景可用），并成立了跨部门AI委员会。' },
+                    { val: 4, text: '建立了完善的AI伦理与风控体系，且通过AI agent自动监控合规性。' }
+                ]
+            },
+            // --- Data ---
+            {
+                id: 4,
+                dim: 'data',
+                text: '企业内部的隐性知识（专家经验、过往案例）目前的存储状态是？',
+                options: [
+                    { val: 1, text: '散落在员工电脑、微信聊天记录或由于人员离职而流失。' },
+                    { val: 2, text: '存储在云盘/SharePoint里，主要是大量PDF、PPT和长视频，难以检索。' },
+                    { val: 3, text: '尝试搭建知识库，并开始对文档进行“语义切片”和清洗，使其可被机器阅读。' },
+                    { val: 4, text: '建立了动态更新的“真值集”（Grounding Data），业务数据实时喂养给专属模型。' }
+                ]
+            },
+            {
+                id: 5,
+                dim: 'data',
+                text: '如果想要做一个“AI企业知识问答助手”，你们的数据准备度如何？',
+                options: [
+                    { val: 1, text: '完全没准备，数据都在纸面或不可编辑的格式里。' },
+                    { val: 2, text: '有数据，但很多是过期的旧制度、旧流程，投喂会导致AI胡说八道（幻觉）。' },
+                    { val: 3, text: 'L&D团队正在主导“知识大扫除”，剔除脏数据，标注高质量问答对。' },
+                    { val: 4, text: '数据流已打通，业务系统产生的新数据能自动触发知识库更新。' }
+                ]
+            },
+            {
+                id: 6,
+                dim: 'data',
+                text: '关于培训效果评估的数据，目前处于什么阶段？',
+                options: [
+                    { val: 1, text: '仅记录完课率、学时和满意度（开心表）。' },
+                    { val: 2, text: '有考试分数，偶尔做行为层面的问卷跟进。' },
+                    { val: 3, text: '基于xAPI等标准收集学习行为数据，并尝试关联业务结果。' },
+                    { val: 4, text: '全链路数据驱动，AI能基于员工绩效短板自动推送学习内容。' }
+                ]
+            },
+            // --- Tech ---
+            {
+                id: 7,
+                dim: 'tech',
+                text: '目前企业内部员工主要使用的AI工具形态是？',
+                options: [
+                    { val: 1, text: '员工自己注册的外部账号（ChatGPT/文心一言等），公司未统一提供。' },
+                    { val: 2, text: 'L&D使用了数字人制作微课，或者购买了包含AI功能的课件工具。' },
+                    { val: 3, text: '在办公协同平台（钉钉/Teams/飞书）中集成了Copilot类助手。' },
+                    { val: 4, text: '部署了岗位专属的智能体（Agent），例如“销售陪练Agent”、“代码审查Agent”。' }
+                ]
+            },
+            {
+                id: 8,
+                dim: 'tech',
+                text: 'L&D团队自身的工作流（做课、运营、评估）中，AI的渗透率如何？',
+                options: [
+                    { val: 1, text: '极低，依然全手工操作，偶尔用AI写个大纲。' },
+                    { val: 2, text: '单点提效，用AI生成海报、配音或出考题。' },
+                    { val: 3, text: '流程重塑，建立了“AI内容供应链”，大幅缩短课程开发周期。' },
+                    { val: 4, text: '人机协同，L&D主要工作是训练和调优Agent，而非直接生产内容。' }
+                ]
+            },
+            {
+                id: 9,
+                dim: 'tech',
+                text: '关于学习平台（LMS/LXP）的智能化程度？',
+                options: [
+                    { val: 1, text: '传统LMS，主要用于选课和记录档案。' },
+                    { val: 2, text: '有简单的推荐算法（“猜你喜欢”），但精准度不高。' },
+                    { val: 3, text: '具备AI搜索和智能问答功能（RAG），能解决具体问题。' },
+                    { val: 4, text: '完全嵌入工作流（Workflow Learning），员工在业务系统中遇到困难时直接获得指引。' }
+                ]
+            },
+            // --- Org ---
+            {
+                id: 10,
+                dim: 'org',
+                text: '员工对于AI技术的普遍心态是？',
+                options: [
+                    { val: 1, text: '两极分化：要么漠不关心，要么担心被AI替代而感到焦虑/抵触。' },
+                    { val: 2, text: '好奇围观，少数极客（Geek）在尝试，大多数人还在观望。' },
+                    { val: 3, text: '普遍接受，具备基础的提示词（Prompt）工程能力，视为得力助手。' },
+                    { val: 4, text: '人机共生，员工习惯指挥AI完成任务，管理者善于管理“混合团队”。' }
+                ]
+            },
+            {
+                id: 11,
+                dim: 'org',
+                text: '企业内部是否有促进AI经验交流的机制？',
+                options: [
+                    { val: 1, text: '没有，大家各自为战。' },
+                    { val: 2, text: '偶尔举办讲座或分享会，但缺乏沉淀。' },
+                    { val: 3, text: '建立了AI社群或“提示词图书馆”，鼓励最佳实践的复制。' },
+                    { val: 4, text: '有完善的创客文化和黑客松机制，不断从一线涌现创新应用。' }
+                ]
+            },
+            {
+                id: 12,
+                dim: 'org',
+                text: '关于AI人才的培养与储备？',
+                options: [
+                    { val: 1, text: '完全依赖外部招聘，内部缺乏培养路径。' },
+                    { val: 2, text: '针对技术人员有培训，业务人员主要靠自学。' },
+                    { val: 3, text: '推行“全员AI素养”计划，分层级（高管/中层/基层）进行赋能。' },
+                    { val: 4, text: '基于技能标签（Skill Taxonomy）动态识别人才，实现敏捷组队。' }
+                ]
+            }
+        ];
+
+        // Roadmap Constants based on "Flywheel"
+        const PHASES = [
+            { id: 'anchor', title: 'Phase 1: 定锚 Anchor', desc: '战略与治理' },
+            { id: 'build', title: 'Phase 2: 筑基 Build', desc: '数据与基建' },
+            { id: 'reshape', title: 'Phase 3: 重塑 Reshape', desc: '流程全链路变革' },
+            { id: 'evolve', title: 'Phase 4: 演进 Evolve', desc: '组织与文化' }
+        ];
+
+        // ================= COMPONENTS =================
+
+        // 1. Landing Page
+        const LandingPage = ({ onStart, onJumpToMap }) => (
+            <div className="flex flex-col items-center justify-center min-h-screen px-6 py-10 bg-gradient-to-b from-slate-50 to-blue-50">
+                <div className="max-w-md w-full space-y-8 text-center">
+                    <div className="space-y-2">
+                        <span className="inline-block px-3 py-1 text-xs font-semibold text-blue-600 bg-blue-100 rounded-full tracking-wide uppercase">
+                            2026 趋势洞察
+                        </span>
+                        <h1 className="text-3xl font-extrabold text-slate-900 leading-tight">
+                            AI时代 L&D<br/>推进路线图生成器
+                        </h1>
+                        <p className="text-slate-600 text-lg mt-4 leading-relaxed">
+                            AI正在指数级进化，<br/>但你的培训体系是否仍停留在“课程工厂”？<br/>
+                            <span className="font-semibold text-slate-800">业务在抱怨能力断层，你需要一张导航图。</span>
+                        </p>
+                    </div>
+
+                    <div className="space-y-4 pt-4">
+                        <button 
+                            onClick={onStart}
+                            className="w-full flex items-center justify-center px-8 py-4 text-base font-bold text-white transition-all duration-200 bg-brand-700 rounded-xl shadow-lg hover:bg-brand-800 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-500 transform hover:-translate-y-0.5"
+                        >
+                            开始测评 (约3分钟) <IconArrowRight />
+                        </button>
+                        <button 
+                            onClick={onJumpToMap}
+                            className="w-full px-8 py-3 text-sm font-medium text-slate-500 bg-transparent hover:text-brand-700 transition-colors"
+                        >
+                            我只想看地图框架
+                        </button>
+                    </div>
+
+                    <div className="pt-12 text-xs text-slate-400 border-t border-slate-200 mt-8">
+                        <p>基于《2026企业学习与AI发展趋势报告》方法论</p>
+                        <p>数据不出本地 · 结果可生成PDF</p>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // 2. Quiz Stepper
+        const QuizStepper = ({ questions, onComplete, onBack }) => {
+            const [currentIdx, setCurrentIdx] = useState(0);
+            const [answers, setAnswers] = useState({});
+            const [direction, setDirection] = useState('forward');
+
+            const currentQ = questions[currentIdx];
+            const progress = ((currentIdx + 1) / questions.length) * 100;
+
+            const handleOptionClick = (val) => {
+                const newAnswers = { ...answers, [currentQ.id]: val };
+                setAnswers(newAnswers);
+                
+                if (currentIdx < questions.length - 1) {
+                    setDirection('forward');
+                    setTimeout(() => setCurrentIdx(curr => curr + 1), 250); // slight delay for visual feedback
+                } else {
+                    onComplete(newAnswers);
+                }
+            };
+
+            const handlePrev = () => {
+                if (currentIdx > 0) {
+                    setDirection('back');
+                    setCurrentIdx(curr => curr - 1);
+                } else {
+                    onBack();
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 flex flex-col max-w-2xl mx-auto shadow-xl min-h-screen bg-white">
+                    {/* Progress Bar */}
+                    <div className="sticky top-0 bg-white z-10 pt-6 px-6 pb-4 border-b border-slate-100">
+                        <div className="flex justify-between text-xs font-semibold text-slate-500 mb-2">
+                            <span>进度 {currentIdx + 1}/{questions.length}</span>
+                            <span className="uppercase tracking-wider">{DIMENSIONS[currentQ.dim.toUpperCase()].name}</span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <div 
+                                className="h-full bg-brand-600 transition-all duration-500 ease-out"
+                                style={{ width: `${progress}%` }}
+                            ></div>
+                        </div>
+                    </div>
+
+                    {/* Question Content */}
+                    <div className="flex-1 px-6 py-8 animate-fade-in">
+                        <h2 className="text-xl font-bold text-slate-900 mb-8 leading-snug">
+                            {currentQ.text}
+                        </h2>
+
+                        <div className="space-y-4">
+                            {currentQ.options.map((opt) => {
+                                const isSelected = answers[currentQ.id] === opt.val;
+                                return (
+                                    <button
+                                        key={opt.val}
+                                        onClick={() => handleOptionClick(opt.val)}
+                                        className={`w-full text-left p-4 rounded-xl border-2 transition-all duration-200 relative
+                                            ${isSelected 
+                                                ? 'border-brand-600 bg-brand-50 text-brand-900 shadow-md' 
+                                                : 'border-slate-100 bg-white text-slate-600 hover:border-brand-200 hover:bg-slate-50'
+                                            }
+                                        `}
+                                    >
+                                        <div className="flex items-start">
+                                            <div className={`flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center mt-0.5 mr-3 
+                                                ${isSelected ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'}
+                                            `}>
+                                                {isSelected && <IconCheck />}
+                                            </div>
+                                            <span className="text-sm font-medium leading-relaxed">{opt.text}</span>
+                                        </div>
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Footer Nav */}
+                    <div className="p-6 bg-slate-50 border-t border-slate-100">
+                        <button 
+                            onClick={handlePrev}
+                            className="text-sm text-slate-400 hover:text-slate-600 font-medium px-4 py-2"
+                        >
+                            ← 返回上一题
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // 3. Results Logic & View
+        const ResultsPage = ({ answers, questions, onRestart }) => {
+            const [leadSubmitted, setLeadSubmitted] = useState(false);
+            
+            // --- Calculation Logic ---
+            const calculateScores = () => {
+                const scores = { strategy: [], data: [], tech: [], org: [] };
+                Object.keys(answers).forEach(qid => {
+                    const q = questions.find(q => q.id === parseInt(qid));
+                    if (q) scores[q.dim].push(answers[qid]);
+                });
+
+                const results = {};
+                let minLevel = 5;
+                let lowestDims = [];
+
+                Object.keys(scores).forEach(dim => {
+                    const vals = scores[dim];
+                    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+                    // Strict grading: Level is the floor of average, but for UX we show decimal
+                    const level = Math.round(avg * 10) / 10; 
+                    results[dim] = level;
+                    
+                    if (level < minLevel) {
+                        minLevel = level;
+                        lowestDims = [dim];
+                    } else if (level === minLevel) {
+                        lowestDims.push(dim);
+                    }
+                });
+
+                // Final Level Logic: Weighted slightly towards the lowest bucket (Short board theory)
+                // If min is 1.x, total is 1. If min is 2.x, total is 2.
+                const totalLevel = Math.floor(minLevel); 
+                
+                return { results, totalLevel, lowestDims, minLevel };
+            };
+
+            const { results, totalLevel, lowestDims } = calculateScores();
+
+            // --- Roadmap Generator ---
+            const getRoadmap = () => {
+                // Determine focus based on lowest dimension
+                const focusDim = lowestDims[0]; 
+                
+                // 90 Day Actions (Tactical)
+                const actions90 = [];
+                // 180 Day Roadmap (Strategic)
+                const roadmap180 = { anchor: [], build: [], reshape: [], evolve: [] };
+
+                // Logic: Inject specific tasks based on the WEAKEST dimension
+                if (focusDim === 'strategy') {
+                    actions90.push({ title: '成立AI治理委员会', why: '解决"谁能用/怎么用"的合规红绿灯问题', deliverable: '《企业AI使用合规白皮书》V1.0' });
+                    actions90.push({ title: '场景价值/风险矩阵工坊', why: '拒绝伪需求，筛选出Top3高价值低风险场景', deliverable: '首批3个POC项目立项书' });
+                } else if (focusDim === 'data') {
+                    actions90.push({ title: '启动“知识大扫除”', why: '脏数据导致AI幻觉，先清洗核心业务文档', deliverable: '清洗后的核心SOP文档集' });
+                    actions90.push({ title: '建立语义切片标准', why: '让机器读懂PDF，从非结构化到结构化', deliverable: '《知识入库标准规范》' });
+                } else if (focusDim === 'tech') {
+                    actions90.push({ title: '采购/部署隔离环境的AI工具', why: '解决员工私下乱用的安全隐患', deliverable: '全员可用的安全AI入口' });
+                    actions90.push({ title: '开展Prompt提示词全员培训', why: '工具买了没人会用等于零', deliverable: '100%覆盖率的扫盲培训' });
+                } else { // org
+                    actions90.push({ title: '举办AI应用黑客松', why: '打破恐惧，让早期采用者浮出水面', deliverable: '收集50+个基层创新案例' });
+                    actions90.push({ title: '发布AI转型宣言', why: '高层定调，消除"会被替代"的恐慌', deliverable: 'CEO署名的全员信' });
+                }
+
+                // Generic "Must Haves" for 90 Days regardless of dim
+                actions90.push({ title: 'L&D团队内部AI技能拉练', why: '打铁还需自身硬', deliverable: '团队全员通过Prompt认证' });
+
+                // 180 Days Roadmap (Standard Framework adjusted by level)
+                // Anchor
+                roadmap180.anchor.push('制定2025-2026 AI L&D战略规划');
+                roadmap180.anchor.push('建立ROI评估模型（从效率到效果）');
+                // Build
+                roadmap180.build.push('构建垂直领域知识库（RAG架构）');
+                roadmap180.build.push('打通LMS与业务系统的数据接口');
+                // Reshape
+                roadmap180.reshape.push('重构课程开发流程（AI Content Supply Chain）');
+                roadmap180.reshape.push('试点岗位专属Agent（如销售陪练）');
+                // Evolve
+                roadmap180.evolve.push('建立技能型组织（Skill-based Org）标签体系');
+                roadmap180.evolve.push('推动人机混合团队的管理变革');
+
+                return { actions90, roadmap180 };
+            };
+
+            const { actions90, roadmap180 } = getRoadmap();
+
+            const levelTitles = {
+                1: 'Level 1: 课件搬运工',
+                2: 'Level 2: 工具尝试者',
+                3: 'Level 3: 业务合作伙伴',
+                4: 'Level 4: 能力架构师'
+            };
+            const levelDesc = {
+                1: '处于被动响应阶段，数字化基础薄弱，主要依靠外采和人工交付。',
+                2: '开始关注效率，引入了单点AI工具，但尚未与业务流打通。',
+                3: 'AI开始嵌入业务流，关注解决实际问题，数据开始结构化。',
+                4: '实现了人岗匹配与技能流动，AI成为组织大脑的一部分。'
+            };
+
+            // --- Lead Form Handler ---
+            const handleLeadSubmit = (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                const data = Object.fromEntries(formData.entries());
+                console.log("Lead Collected:", data); // Placeholder for backend
+                setLeadSubmitted(true);
+            };
+
+            const printReport = () => {
+                window.print();
+            };
+
+            const copySummary = () => {
+                const text = `【L&D AI成熟度测评】\n我的等级：${levelTitles[totalLevel || 1]}\n关键短板：${DIMENSIONS[lowestDims[0].toUpperCase()].name}\n90天建议：${actions90[0].title}、${actions90[1].title}`;
+                navigator.clipboard.writeText(text).then(() => alert('摘要已复制到剪贴板'));
+            };
+
+            return (
+                <div className="bg-slate-100 min-h-screen pb-20">
+                    {/* Header/Nav */}
+                    <div className="bg-brand-900 text-white p-4 shadow-lg no-print">
+                        <div className="max-w-4xl mx-auto flex justify-between items-center">
+                            <h1 className="font-bold text-lg">测评结果</h1>
+                            <button onClick={printReport} className="flex items-center text-xs bg-brand-700 px-3 py-1.5 rounded hover:bg-brand-600">
+                                <span className="mr-1"><IconPrinter/></span> 打印/存为PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="max-w-4xl mx-auto p-4 space-y-6" id="printable-area">
+                        
+                        {/* 1. Score Card (Boss View) */}
+                        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden print:shadow-none print:border-none">
+                            <div className="p-6 md:p-8 border-b border-slate-100">
+                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+                                    <div>
+                                        <div className="text-sm font-bold text-brand-600 uppercase tracking-wide mb-1">当前成熟度坐标</div>
+                                        <h2 className="text-3xl font-extrabold text-slate-900">{levelTitles[totalLevel || 1]}</h2>
+                                        <p className="text-slate-500 mt-2 max-w-xl">{levelDesc[totalLevel || 1]}</p>
+                                    </div>
+                                    <div className="mt-4 md:mt-0 bg-brand-50 rounded-lg p-4 text-center min-w-[120px]">
+                                        <div className="text-xs text-brand-500 font-semibold uppercase">综合得分</div>
+                                        <div className="text-4xl font-black text-brand-800">{totalLevel} <span className="text-lg text-brand-400">/4.0</span></div>
+                                    </div>
+                                </div>
+
+                                {/* Dimension Grid */}
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                    {Object.keys(DIMENSIONS).map(key => {
+                                        const dim = DIMENSIONS[key];
+                                        const score = results[dim.id];
+                                        const isLow = lowestDims.includes(dim.id);
+                                        return (
+                                            <div key={dim.id} className={`p-4 rounded-xl border ${isLow ? 'border-red-200 bg-red-50' : 'border-slate-100 bg-slate-50'}`}>
+                                                <div className={`text-xs font-bold uppercase mb-1 ${dim.color}`}>{dim.name}</div>
+                                                <div className="flex justify-between items-end">
+                                                    <span className="text-2xl font-bold text-slate-800">{score}</span>
+                                                    {isLow && <span className="text-xs text-red-600 font-bold px-1.5 py-0.5 bg-red-100 rounded">短板</span>}
+                                                </div>
+                                                <div className="w-full bg-gray-200 h-1.5 rounded-full mt-2 overflow-hidden">
+                                                    <div className={`h-full ${isLow ? 'bg-red-500' : 'bg-brand-500'}`} style={{width: `${(score/4)*100}%`}}></div>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 2. Gap Analysis & 90 Day Plan */}
+                        <div className="grid md:grid-cols-3 gap-6">
+                            {/* Left: 90 Day Actions */}
+                            <div className="md:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 print:shadow-none print:border">
+                                <div className="flex items-center space-x-2 mb-6">
+                                    <IconAlert />
+                                    <h3 className="text-lg font-bold text-slate-900">未来90天行动清单 (Quick Wins)</h3>
+                                </div>
+                                <div className="space-y-4">
+                                    {actions90.map((action, idx) => (
+                                        <div key={idx} className="flex gap-4 p-4 bg-slate-50 rounded-xl border border-slate-100">
+                                            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-sm">
+                                                {idx + 1}
+                                            </div>
+                                            <div>
+                                                <h4 className="font-bold text-slate-900 text-sm md:text-base">{action.title}</h4>
+                                                <p className="text-xs text-slate-500 mt-1 mb-2">💡 {action.why}</p>
+                                                <div className="inline-flex items-center px-2 py-1 bg-white border border-slate-200 rounded text-xs text-slate-600 font-medium">
+                                                    📦 交付物：{action.deliverable}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Right: Boss One Pager Extra Info */}
+                            <div className="bg-brand-900 text-white rounded-2xl shadow-sm p-6 flex flex-col justify-between print:text-black print:bg-white print:border print:border-black">
+                                <div>
+                                    <h3 className="text-sm font-bold opacity-70 uppercase tracking-wider mb-4">老板关注视角</h3>
+                                    <div className="space-y-6">
+                                        <div>
+                                            <div className="text-xs opacity-60 mb-1">风险与治理 (红绿灯)</div>
+                                            <div className="font-semibold text-sm">
+                                                {totalLevel < 2 ? "🔴 高风险：员工私自使用，数据裸奔" : totalLevel < 3 ? "🟡 中风险：缺乏统一监管" : "🟢 低风险：治理体系完备"}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xs opacity-60 mb-1">业务剪刀差</div>
+                                            <div className="font-semibold text-sm">
+                                                业务对AI需求指数级增长 vs 培训供给线性增长
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xs opacity-60 mb-1">预期收益口径</div>
+                                            <div className="font-semibold text-sm">
+                                                目标：{lowestDims[0] === 'tech' ? '人均提效 15%+' : '缩短知识检索时间 80%'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button onClick={copySummary} className="mt-8 w-full py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-medium transition-colors no-print">
+                                    复制摘要汇报
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* 3. 180 Roadmap Table */}
+                        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 print:shadow-none print:break-before-page">
+                            <div className="flex items-center space-x-2 mb-6">
+                                <IconTarget />
+                                <h3 className="text-lg font-bold text-slate-900">180天推进路线图 (L&D变革飞轮)</h3>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                {PHASES.map((phase) => (
+                                    <div key={phase.id} className="border border-slate-100 rounded-xl p-4 bg-slate-50/50">
+                                        <div className="text-xs font-bold text-brand-600 uppercase mb-1">{phase.title}</div>
+                                        <div className="text-xs text-slate-400 mb-3">{phase.desc}</div>
+                                        <ul className="space-y-2">
+                                            {roadmap180[phase.id].map((item, i) => (
+                                                <li key={i} className="flex items-start text-xs text-slate-700 leading-tight">
+                                                    <span className="mr-1.5 mt-0.5 text-brand-400">•</span>
+                                                    {item}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* 4. Lead Gen (No Print) */}
+                        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl shadow-lg p-8 text-white text-center no-print">
+                            {!leadSubmitted ? (
+                                <>
+                                    <h3 className="text-2xl font-bold mb-2">获取完整版《2026 L&D AI趋势报告》</h3>
+                                    <p className="opacity-90 mb-6 text-sm max-w-lg mx-auto">
+                                        包含：准备度自测表(Excel)、场景价值/风险矩阵模板、知识大扫除清单SOP。
+                                    </p>
+                                    <form onSubmit={handleLeadSubmit} className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+                                        <input 
+                                            name="email"
+                                            type="text" 
+                                            required
+                                            placeholder="您的工作邮箱/微信号" 
+                                            className="flex-1 px-4 py-3 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                                        />
+                                        <button type="submit" className="px-6 py-3 bg-brand-900 rounded-lg font-bold hover:bg-brand-800 transition-colors shadow-lg">
+                                            免费领取工具包
+                                        </button>
+                                    </form>
+                                </>
+                            ) : (
+                                <div className="py-4 animate-fade-in">
+                                    <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <IconCheck />
+                                    </div>
+                                    <h4 className="text-xl font-bold">提交成功！</h4>
+                                    <p className="mt-2 text-sm opacity-80">资料将发送至您的联系方式。<br/>您也可以直接私信公众号关键词【2026】获取。</p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Footer Re-entry */}
+                        <div className="text-center py-8 no-print">
+                            <button onClick={onRestart} className="text-sm text-slate-400 hover:text-slate-600 underline">
+                                重新开始测评
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ================= MAIN APP =================
+        const App = () => {
+            const [view, setView] = useState('landing'); // landing, quiz, results
+            const [answers, setAnswers] = useState({});
+
+            const startQuiz = () => setView('quiz');
+            
+            const handleQuizComplete = (finalAnswers) => {
+                setAnswers(finalAnswers);
+                setView('results');
+                window.scrollTo(0,0);
+            };
+
+            const jumpToMap = () => {
+                // Pre-fill dummy answers for "Demo Mode" (Level 2 average)
+                const demoAnswers = {};
+                QUESTIONS.forEach(q => demoAnswers[q.id] = 2);
+                setAnswers(demoAnswers);
+                setView('results');
+            };
+
+            return (
+                <div className="font-sans">
+                    {view === 'landing' && <LandingPage onStart={startQuiz} onJumpToMap={jumpToMap} />}
+                    {view === 'quiz' && (
+                        <QuizStepper 
+                            questions={QUESTIONS} 
+                            onComplete={handleQuizComplete} 
+                            onBack={() => setView('landing')}
+                        />
+                    )}
+                    {view === 'results' && (
+                        <ResultsPage 
+                            answers={answers} 
+                            questions={QUESTIONS} 
+                            onRestart={() => setView('landing')}
+                        />
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+
+    <!-- 
+        =========================================================
+        部署说明 / Deployment Instructions
+        =========================================================
+        1. 这是一个单文件应用 (SPA)。只需保存为 index.html 即可双击打开。
+        2. 部署到服务器/公众号落地页：
+           - 将此文件上传到任意静态托管服务 (GitHub Pages, Vercel, 或你的 Nginx/Apache 服务器)。
+           - 获取 URL，在公众号文章中通过“阅读原文”或嵌入二维码跳转。
+        3. 修改引流文案：
+           - 搜索 "可替换文案区" 或 "获取完整版" 修改底部的 CTA 文字。
+           - 修改 handleLeadSubmit 函数对接真实的后端 API (如飞书多维表格 webhook)。
+        4. 打印功能：
+           - 页面内置了 @media print 样式，用户点击打印按钮或 Ctrl+P 时，
+             会自动隐藏按钮和无关元素，只保留核心报告，适合生成 PDF。
+    -->
+    
+    <!-- 可替换配置区 / Configurable Text Area (For Developers) -->
+    <script>
+        // 你可以在这里定义全局变量来覆盖默认文案，如果需要更高级的配置
+        window.APP_CONFIG = {
+            contactEmail: "contact@example.com",
+            wechatKeyword: "2026"
+        };
+    </script>
+</body>
+</html>
